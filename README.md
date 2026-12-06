@@ -4,7 +4,7 @@ Projecte d'Aprenentatge Computacional (UAB, 2026-27), proposta 2, *Football anal
 
 **Objectiu:** estimar la probabilitat que un xut acabi en gol a partir del que se sap en el moment del xut. També volem agrupar els jugadors pel seu estil de xut i trobar jugadors semblants.
 
-> ✏️ **Esborrany.** Els números surten de les execucions incloses al repositori (`reports/` i `outputs/`). Els apartats marcats amb ✏️ els ha de completar o revisar l'equip.
+Els números d'aquest document surten de les execucions incloses al repositori (`reports/` i `outputs/`).
 
 ---
 
@@ -38,7 +38,7 @@ Projecte d'Aprenentatge Computacional (UAB, 2026-27), proposta 2, *Football anal
 
 La relació entre la distància i la probabilitat de gol és clarament no lineal, i per això afegim termes com `log_distance` a la logística. Els xuts de cap (10,6%) entren menys que els del peu esquerre (12,2%), tot i que es fan més a prop de la porteria.
 
-✏️ Afegiu-hi 2 o 3 frases per figura de `reports/figures/`, que és el que demana el professor quan diu "entendre millor el dataset".
+[Pendent: afegir 2 o 3 frases d'anàlisi per a cada figura de `reports/figures/`.]
 
 ---
 
@@ -55,7 +55,7 @@ python run_clustering.py       # 5. setmana 3: clustering de jugadors i cercador
 python run_clustering.py --player Messi   # cercador de jugadors semblants
 ```
 
-✏️ Falta l'`environment.yml` que demanen (`conda env export > environment.yml`).
+[Pendent: afegir l'`environment.yml` amb `conda env export > environment.yml`.]
 
 ---
 
@@ -68,7 +68,7 @@ Format de cada decisió: **problema → proposta → evidència → decisió**.
 - **Problema.** Els xuts d'un mateix partit comparteixen equip, rival i marcador, així que no són independents. Amb una partició aleatòria, el model veuria el mateix partit a train i a test.
 - **Proposta.** Fer la partició agrupada per `match_id`: `GroupKFold` a la S2 i `GroupShuffleSplit` 60/20/20 a la S3 (`pipeline/modeling/splits.py`). Com a baseline fem servir una logística amb només distància i angle.
 - **Evidència.** Baseline (CV 5 folds per partit): log loss 0,289, AUC 0,743.
-- **Decisió.** Fem sempre la partició per partit. ✏️ Si en teniu la comparació, afegiu-hi el resultat d'una partició aleatòria per mostrar la diferència.
+- **Decisió.** Fem sempre la partició per partit. [Pendent: afegir el resultat amb una partició aleatòria per mostrar la diferència.]
 
 ### D1 (S2) — Quin model supervisat, i com l'avaluem?
 
@@ -126,12 +126,12 @@ Aquest apartat respon a les correccions del professor: "dataset més balancejat 
 - **Evidència 3: entrenar amb la Lliga i provar amb els Mundials** (`outputs/ood_results.csv`). La logística generalitza millor: log loss 0,269 i AUC 0,761, davant de 0,273 / 0,746 de l'RF i 0,280 / 0,720 del GB.
 
 - **Anàlisi: per què els models subestimen els gols un 13% al test** (xG mitjà de 0,087 davant d'una taxa de gols de 0,100). No és un problema del model sinó de la partició. El calibratge de Platt s'ajusta sobre la validació, i la validació té només un 8,4% de gols, mentre que el train en té un 10,5% i el test un 10,0%. El calibrador "aprèn" la taxa de gols de 33 partits concrets. Amb tan pocs partits, la taxa canvia molt d'una partició a una altra.
-  ✏️ Possibles millores:
+  Possibles millores:
   1. Calibrar amb validació creuada (`CalibratedClassifierCV` amb `GroupKFold`) en lloc d'una sola partició.
   2. Repetir la partició amb diverses llavors i donar la mitjana ± la desviació.
   3. Afegir més temporades per tenir més partits.
 
-- **Decisió.** Recomanem la **logística amb C=0,01 i sense balanceig**. Al test empata amb l'RF i el GB (la diferència de log loss és < 0,007, i amb 777 xuts està dins del soroll). És la que generalitza millor de la Lliga als Mundials, i és interpretable. ✏️ Per confirmar que l'empat és real, afegiu-hi intervals de confiança per bootstrap.
+- **Decisió.** Recomanem la **logística amb C=0,01 i sense balanceig**. Al test empata amb l'RF i el GB (la diferència de log loss és < 0,007, i amb 777 xuts està dins del soroll). És la que generalitza millor de la Lliga als Mundials, i és interpretable. [Pendent: afegir intervals de confiança per bootstrap per confirmar l'empat.]
 
 ### D2b (S3) — Part no supervisada: clustering de jugadors i cercador de jugadors semblants
 
@@ -189,7 +189,7 @@ Aquest apartat respon a les correccions del professor: "dataset més balancejat 
 
 ### D3 (S4) — Test fora de distribució i producte final
 
-✏️ Pendent. L'experiment Lliga → Mundial (D2a) ja és un punt de partida per a la S4.
+[Pendent per a la setmana 4. L'experiment Lliga → Mundial de D2a serveix de punt de partida.]
 
 ---
 
@@ -206,4 +206,4 @@ reports/           resultats de la S1 i la S2
 outputs/           resultats de la S3
 ```
 
-✏️ `models/train_iker.py`, `models/run_iker.py` i `proves.py` dupliquen part de `models/train.py`. Recomanem unificar-los o treure'ls abans de l'entrega.
+[Pendent: `models/train_iker.py`, `models/run_iker.py` i `proves.py` dupliquen part de `models/train.py`. Cal unificar-los o treure'ls abans de l'entrega.]
