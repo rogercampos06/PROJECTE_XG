@@ -1,0 +1,21 @@
+{
+  "raw_shots_extracted": 3959,
+  "rows_dropped": {
+    "missing_location": 0,
+    "off_pitch": 0
+  },
+  "skipped_matches": [],
+  "summary": {
+    "n_shots": 3959,
+    "n_matches": 163,
+    "goal_rate": 0.1104,
+    "shots_per_competition": {
+      "FIFA World Cup 2018": 1667,
+      "FIFA World Cup 2022": 1453,
+      "La Liga 2020/21": 839
+    },
+    "penalties": 64,
+    "max_distance_to_goal": 80.2,
+    "goal_x_reference": 120.0
+  }
+}
