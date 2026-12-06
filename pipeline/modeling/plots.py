@@ -85,7 +85,7 @@ def plot_abs_error(y, p, title: str, path: Path) -> None:
     y, p = np.asarray(y), np.asarray(p)
     err = np.abs(y - p)
     fig, ax = plt.subplots(figsize=(7, 4.5))
-    ax.boxplot([err[y == 0], err[y == 1]], labels=["No gol", "Gol"])
+    ax.boxplot([err[y == 0], err[y == 1]], tick_labels=["No gol", "Gol"])
     ax.set_ylabel("|resultat - xG|")
     ax.set_title(title)
     _save(fig, path)

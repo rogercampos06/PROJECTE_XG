@@ -1,0 +1,16 @@
+{
+  "penalties_removed": 64,
+  "rows_used": 3895,
+  "split_sizes": {
+    "train": 2323,
+    "val": 795,
+    "test": 777
+  },
+  "best_family_validation": "gradient_boosting",
+  "best_params": {
+    "max_iter": 100,
+    "learning_rate": 0.03,
+    "max_leaf_nodes": 8
+  },
+  "best_strategy": "none"
+}
