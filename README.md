@@ -27,7 +27,7 @@ Els números d'aquest document surten de les execucions incloses al repositori (
 
 **Exploració (`eda.py`, figures a `reports/figures/`)**
 
-| Distància a porteria | Xuts | % gols |
+| Distància a porteria (tots els xuts, penals inclosos) | Xuts | % gols |
 |---|---:|---:|
 | 0–6 | 135 | 44% |
 | 6–12 | 898 | 21% |
@@ -36,9 +36,19 @@ Els números d'aquest document surten de les execucions incloses al repositori (
 | 25–35 | 852 | 3% |
 | >35 | 101 | 2% |
 
-La relació entre la distància i la probabilitat de gol és clarament no lineal, i per això afegim termes com `log_distance` a la logística. Els xuts de cap (10,6%) entren menys que els del peu esquerre (12,2%), tot i que es fan més a prop de la porteria.
+Totes les figures excepte la del tipus de xut es fan sense penals, perquè distorsionarien la distància i l'angle.
 
-[Pendent: afegir 2 o 3 frases d'anàlisi per a cada figura de `reports/figures/`.]
+**`gol_per_distancia.png` (taxa de gol segons la distància).** La probabilitat de gol cau molt de pressa amb la distància. Passa del 48% a menys de 5 unitats al 22% entre 5 i 10, i queda per sota del 5% a partir de 20. La caiguda no és lineal: és molt forta els primers metres i després s'aplana. Per això a la logística afegim termes com `log_distance` i `distance_sq`, perquè una recta no pot reproduir aquesta forma.
+
+**`gol_per_angle.png` (taxa de gol segons l'angle de visió de la porteria).** Com més gran és l'angle des d'on es veu la porteria, més gols: del 3% amb menys de 10 graus al 45% amb més de 60. L'angle porta informació que la distància sola no té. Per exemple, un xut a 10 unitats des del costat de la línia de fons té un angle molt petit i entra poc. La majoria de xuts (1.853) es fan amb un angle d'entre 10 i 20 graus, on la taxa és només del 4%.
+
+**`mapa_xuts.png` (mapa de xuts).** El 62% dels xuts es fan dins de l'àrea gran, però hi cau el 87% dels gols. Els gols es concentren davant de la porteria, sobretot a l'àrea petita. Fora de l'àrea hi ha molts xuts i molt pocs gols, i des de les bandes gairebé no se'n marca cap. La figura confirma que la posició és la variable més important del model.
+
+**`gol_per_part_cos.png` (taxa de gol segons la part del cos).** Els xuts amb el peu esquerre entren un 11,3% de les vegades, els de cap un 10,6% i els del peu dret un 8,7%. Els caps, però, es fan molt més a prop (distància mediana de 9,6, davant de 20 amb el peu), així que a igual distància un cap és molt menys efectiu que un xut amb el peu. La diferència entre esquerra i dreta es manté si traiem Messi (11,0% davant de 8,7%). Amb unes 1.100 observacions, però, és una diferència petita i caldria confirmar-la amb més dades. La categoria "Other" (18,8%) té només 32 xuts i no és fiable.
+
+**`gol_per_tipus_xut.png` (taxa de gol segons el tipus de xut).** Els penals entren el 75% de les vegades, set vegades més que els xuts en joc (10,2%). Això justifica que els traguem del model (vegeu D2a): són una població a part que sempre es llança des del mateix punt. Les faltes directes entren només el 6,6%, perquè es xuten de lluny (distància mediana de 28) i amb barrera.
+
+**`gol_per_patro_joc.png` (taxa de gol segons com comença la jugada).** Les jugades que comencen amb un contraatac (16,9%) o amb una pilota del porter (16,7%) acaben en gol més sovint que el joc normal (10,1%). En canvi, les que comencen amb un córner o un servei de banda es queden al 8,7%, tot i que els xuts de córner es fan més a prop (distància mediana d'11,8). Això té sentit: quan es contraataca la defensa està desorganitzada, mentre que a pilota aturada està col·locada i molts xuts són de cap. Les categories amb pocs xuts ("Other", n=9, i "From Kick Off", n=42) no són fiables.
 
 ---
 
