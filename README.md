@@ -55,7 +55,7 @@ Totes les figures excepte la del tipus de xut es fan sense penals, perquè disto
 ## Com executar-ho
 
 ```bash
-pip install -r requirements.txt
+conda env create -f environment.yml && conda activate projecte-xg   # o bé: pip install -r requirements.txt
 
 python main.py                 # 1. descarrega i genera data/processed/shots.csv
 python eda.py                  # 2. exploració → reports/figures/
@@ -63,9 +63,8 @@ python -m models.train         # 3. setmana 2: comparació amb GroupKFold → re
 python run_setmana3.py         # 4. setmana 3: 7 famílies × 3 balancejos, calibratge, test → outputs/
 python run_clustering.py       # 5. setmana 3: clustering de jugadors i cercador → outputs/clustering/
 python run_clustering.py --player Messi   # cercador de jugadors semblants
+python run_robustesa.py        # 6. setmana 3: partició aleatòria vs per partit i bootstrap del test → outputs/robustesa/
 ```
-
-[Pendent: afegir l'`environment.yml` amb `conda env export > environment.yml`.]
 
 ---
 
@@ -78,7 +77,17 @@ Format de cada decisió: **problema → proposta → evidència → decisió**.
 - **Problema.** Els xuts d'un mateix partit comparteixen equip, rival i marcador, així que no són independents. Amb una partició aleatòria, el model veuria el mateix partit a train i a test.
 - **Proposta.** Fer la partició agrupada per `match_id`: `GroupKFold` a la S2 i `GroupShuffleSplit` 60/20/20 a la S3 (`pipeline/modeling/splits.py`). Com a baseline fem servir una logística amb només distància i angle.
 - **Evidència.** Baseline (CV 5 folds per partit): log loss 0,289, AUC 0,743.
-- **Decisió.** Fem sempre la partició per partit. [Pendent: afegir el resultat amb una partició aleatòria per mostrar la diferència.]
+- **Comprovació: quant ens enganyaria una partició aleatòria?** (`run_robustesa.py`, `outputs/robustesa/particio_resum.csv`, `figures/particio.png`). Hem fet la mateixa validació creuada de 5 folds sense penals amb les dues particions, repetida amb 10 llavors. Hem provat dos models: la logística recomanada i un random forest sense límit de profunditat, que pot memoritzar xuts concrets.
+
+| Model | Partició | Log loss (mitjana ± desv. entre llavors) | AUC |
+|---|---|---:|---:|
+| Logística C=0,01 | aleatòria | 0,2754 ± 0,0007 | 0,778 ± 0,002 |
+| Logística C=0,01 | per partit | 0,2757 ± 0,0009 | 0,776 ± 0,002 |
+| Random forest sense límit | aleatòria | 0,3247 ± 0,0068 | 0,739 ± 0,004 |
+| Random forest sense límit | per partit | 0,3253 ± 0,0062 | 0,734 ± 0,006 |
+
+  La partició aleatòria surt una mica més optimista en tots dos models, i ho fa en la majoria de llavors (en 7 de 10 per a la log loss de la logística i en 8 de 10 per a l'AUC). La diferència, però, és molt petita: menys de 0,001 de log loss i 0,002-0,004 d'AUC. Hi esperàvem més efecte. L'explicació és que les nostres variables descriuen només el xut (posició, part del cos, situació) i no el partit (equip, rival, marcador). Per tant, el model no té cap manera de "reconèixer" un partit que ja ha vist. Si afegíssim variables de context del partit, la fuita seria molt més gran.
+- **Decisió.** Mantenim la partició per partit. No costa res, és l'única correcta perquè els xuts d'un partit no són independents, i ens protegeix si més endavant afegim variables de context.
 
 ### D1 (S2) — Quin model supervisat, i com l'avaluem?
 
@@ -94,7 +103,18 @@ Format de cada decisió: **problema → proposta → evidència → decisió**.
 | StatsBomb (referència) | 0,261 | 0,073 | 0,799 | 386 / 389 |
 
 - **Anàlisi.** Els pitjors errors (`reports/w2_errors.csv`) són gols de molt lluny amb xG < 0,02 (Bruno Fernandes, Carrasco, Coutinho) i ocasions sota pals que no van entrar (Piqué, Griezmann). L'xG de StatsBomb també falla en aquests casos, perquè ell tampoc no sap on eren els defenses ni el porter.
-- **Decisió.** Ens quedem amb la logística completa. Les matrius de confusió amb llindar (`confusio.py`, `llindars.py`) són només un complement: el llindar de 0,5 detecta el 10% dels gols, i el de 0,18 dona F1 = 0,39. El model, però, es tria amb mètriques de probabilitat.
+- **Decisió.** Ens quedem amb la logística completa, triada amb mètriques de probabilitat.
+- **Per què no avaluem amb llindars.** Un model d'xG no ha de dir "gol" o "no gol": ha de donar una probabilitat. És el que el professor anomena "eliminar la dualitat 1/0". Un xut amb xG 0,3 que no entra no és un error: de cada 10 xuts així, n'haurien d'entrar uns 3. Per això el model es tria i es valida amb log loss, Brier i calibratge, que comparen la probabilitat amb el que va passar sense convertir-la en 1/0.
+- **Anàlisi complementària amb llindars** (`confusio.py`, `llindars.py`, `reports/llindars.csv`). Només la fem servir per il·lustrar el desequilibri de classes, no per triar el model. Amb la logística completa:
+
+| Llindar | Precisió | Recall | F1 | Gols predits (gols reals: 389) |
+|---:|---:|---:|---:|---:|
+| 0,10 | 0,22 | 0,69 | 0,34 | 1.202 |
+| 0,18 | 0,34 | 0,46 | 0,39 | 525 |
+| 0,30 | 0,44 | 0,26 | 0,33 | 230 |
+| 0,50 | 0,57 | 0,10 | 0,17 | 70 |
+
+  Amb el llindar habitual de 0,5, el model només "detecta" el 10% dels gols. No és perquè funcioni malament, sinó perquè gairebé cap xut té més d'un 50% de probabilitat de gol. El llindar que maximitza l'F1 (0,18) depèn de quant pesin els falsos positius respecte als falsos negatius, i aquesta tria no té sentit en un model d'xG. Si s'ha d'escollir un llindar per a un ús concret (per exemple, marcar les ocasions clares en un informe), s'escull després, sobre les probabilitats calibrades, i no canvia el model.
 
 ### D2a (S3) — Eliminar soroll, balancejar i ajustar els pesos
 
@@ -141,7 +161,22 @@ Aquest apartat respon a les correccions del professor: "dataset més balancejat 
   2. Repetir la partició amb diverses llavors i donar la mitjana ± la desviació.
   3. Afegir més temporades per tenir més partits.
 
-- **Decisió.** Recomanem la **logística amb C=0,01 i sense balanceig**. Al test empata amb l'RF i el GB (la diferència de log loss és < 0,007, i amb 777 xuts està dins del soroll). És la que generalitza millor de la Lliga als Mundials, i és interpretable. [Pendent: afegir intervals de confiança per bootstrap per confirmar l'empat.]
+- **Decisió.** Recomanem la **logística amb C=0,01 i sense balanceig**. Al test empata amb l'RF i el GB (la diferència de log loss és < 0,007, i amb 777 xuts està dins del soroll). És la que generalitza millor de la Lliga als Mundials, i és interpretable.
+- **Comprovació de l'empat amb bootstrap** (`run_robustesa.py`, `outputs/robustesa/bootstrap_test.csv`, `bootstrap_diferencies.csv`, `figures/bootstrap_logloss.png`). Hem fet 2.000 remostrejos dels 33 partits del test. Remostregem partits i no xuts, perquè els xuts d'un mateix partit no són independents. Per a cada model calculem l'interval de confiança del 95% (IC 95%) i la diferència aparellada de log loss respecte a la logística, és a dir, amb els mateixos partits a cada remostreig.
+
+| Model | Log loss al test (IC 95%) | Diferència amb la logística (IC 95%) | % de remostrejos en què supera la logística |
+|---|---:|---:|---:|
+| StatsBomb (referència) | 0,252 (0,203-0,309) | −0,025 (−0,044 a −0,008) | 100% |
+| Random forest | 0,270 (0,223-0,326) | −0,007 (−0,019 a +0,006) | 84% |
+| Gradient boosting | 0,274 (0,225-0,331) | −0,003 (−0,016 a +0,008) | 70% |
+| **Logística C=0,01** | **0,277 (0,224-0,337)** | – | – |
+| Arbre de decisió | 0,283 (0,236-0,338) | +0,006 (−0,012 a +0,025) | 23% |
+| SVM | 0,286 (0,237-0,346) | +0,010 (−0,001 a +0,020) | 3% |
+| kNN | 0,287 (0,236-0,346) | +0,010 (+0,001 a +0,019) | 1% |
+| Naive Bayes | 0,304 (0,252-0,359) | +0,027 (+0,010 a +0,043) | 0% |
+| Constant | 0,326 (0,278-0,380) | +0,049 (+0,026 a +0,069) | 0% |
+
+  Els intervals de cada model són amples (uns ±0,05), perquè 33 partits són pocs. Per això comparem les diferències aparellades, que són molt més precises. L'RF i el GB tenen una log loss lleugerament més baixa, però l'interval de la diferència inclou el 0: **no podem dir que siguin millors que la logística**. En canvi, kNN i Naive Bayes sí que són pitjors amb seguretat, i StatsBomb és millor amb seguretat (té informació que nosaltres no tenim, com la posició dels defenses). Això confirma la decisió: amb el mateix rendiment estadístic, triem el model més simple, interpretable i robust fora de distribució.
 
 ### D2b (S3) — Part no supervisada: clustering de jugadors i cercador de jugadors semblants
 
@@ -213,7 +248,7 @@ models/setmana3/   cerca de models i calibratge (experiments_model.py); clusteri
 eda.py             exploració
 confusio.py, llindars.py   anàlisi per llindars (complementària)
 reports/           resultats de la S1 i la S2
-outputs/           resultats de la S3
+outputs/           resultats de la S3 (robustesa/: partició i bootstrap)
 ```
 
 [Pendent: `models/train_iker.py`, `models/run_iker.py` i `proves.py` dupliquen part de `models/train.py`. Cal unificar-los o treure'ls abans de l'entrega.]
