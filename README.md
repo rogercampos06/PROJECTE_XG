@@ -13,6 +13,7 @@ Els números d'aquest document surten de les execucions incloses al repositori (
 - **Font:** [StatsBomb Open Data](https://github.com/statsbomb/open-data), descarregades amb [`statsbombpy`](https://github.com/statsbomb/statsbombpy).
 - **Competicions:** La Liga 2020/21, Mundial 2018 i Mundial 2022 (`pipeline/config.py`).
 - **Mida:** 3.959 xuts de 163 partits. Són gols l'11,0%.
+- **Ampliació:** a la branca d'ampliació el dataset passa a 34.180 xuts de 1.374 partits. Vegeu [D2c](#d2c-s3--ampliació-del-dataset). Les seccions D1, D2a i D2b descriuen encara el dataset petit.
 
 | Competició | Xuts | Partits | % gols |
 |---|---:|---:|---:|
@@ -177,6 +178,55 @@ Aquest apartat respon a les correccions del professor: "dataset més balancejat 
 | Constant | 0,326 (0,278-0,380) | +0,049 (+0,026 a +0,069) | 0% |
 
   Els intervals de cada model són amples (uns ±0,05), perquè 33 partits són pocs. Per això comparem les diferències aparellades, que són molt més precises. L'RF i el GB tenen una log loss lleugerament més baixa, però l'interval de la diferència inclou el 0: **no podem dir que siguin millors que la logística**. En canvi, kNN i Naive Bayes sí que són pitjors amb seguretat, i StatsBomb és millor amb seguretat (té informació que nosaltres no tenim, com la posició dels defenses). Això confirma la decisió: amb el mateix rendiment estadístic, triem el model més simple, interpretable i robust fora de distribució.
+
+### D2c (S3) — Ampliació del dataset
+
+- **Problema.** Amb 163 partits, la validació i el test tenien només 33 partits cadascun. El calibratge de Platt aprenia la taxa de gols d'aquests 33 partits (els models subestimaven els gols un 13% al test), els intervals del bootstrap eren de ±0,05 i no podíem distingir la logística de l'RF i el GB. A més, el 65% dels xuts de la Lliga eren del Barça.
+- **Proposta** (`pipeline/config.py`). Afegir totes les temporades modernes de La Liga de l'open data (2004/05 a 2020/21) i la Premier League 2015/16. La Liga 2015/16 i la Premier 2015/16 són temporades **completes** (380 partits cadascuna, tots els equips). Els Mundials es mantenen com a test fora de distribució. Les descàrregues es fan en paral·lel (`DOWNLOAD_WORKERS`). Es tornen a executar `run_setmana3.py` i `run_robustesa.py` sense cap altre canvi.
+- **Dades.** 34.180 xuts de 1.374 partits (abans 3.959 de 163). Gols: 11,6%. Penals: 388. Els xuts del Barça passen del 65% de la Lliga al 24% del total. Partició 60/20/20 per partit: 20.130 / 6.795 / 6.867 xuts.
+- **Evidència 1: test** (`outputs/test_results.csv`). Els valors absoluts no són del tot comparables, perquè el test és un altre conjunt de partits amb una altra barreja de competicions.
+
+| Model | Log loss abans → ara | AUC abans → ara | ECE abans → ara |
+|---|---:|---:|---:|
+| Logística | 0,277 → **0,272** | 0,792 → 0,797 | 0,034 → **0,006** |
+| Gradient boosting | 0,274 → 0,274 | 0,800 → 0,795 | 0,013 → 0,004 |
+| Random forest | 0,270 → 0,277 | 0,809 → 0,793 | 0,023 → 0,014 |
+| SVM | 0,286 → 0,280 | 0,767 → 0,782 | 0,021 → 0,007 |
+| kNN | 0,287 → 0,286 | 0,767 → 0,768 | 0,028 → 0,006 |
+| Arbre de decisió | 0,283 → 0,282 | 0,769 → 0,776 | 0,020 → 0,005 |
+| Naive Bayes | 0,304 → 0,306 | 0,741 → 0,735 | 0,025 → 0,030 |
+| StatsBomb (referència) | 0,252 → 0,265 | 0,825 → 0,806 | 0,023 → 0,009 |
+
+  **La subestimació desapareix.** L'xG mitjà de la logística al test és 0,103 davant d'una taxa de gols de 0,104 (abans 0,087 davant de 0,100). Amb 6.795 xuts de validació, el calibratge de Platt ja no depèn de la taxa de gols d'uns pocs partits.
+
+- **Evidència 2: bootstrap per partits** (`outputs/robustesa/bootstrap_*.csv`, 2.000 remostrejos dels partits del test).
+
+| Model | Diferència de log loss amb la logística, abans (IC 95%) | Ara (IC 95%) | % de remostrejos en què supera la logística, abans → ara |
+|---|---:|---:|---:|
+| StatsBomb | −0,025 (−0,044 a −0,008) | −0,008 (−0,013 a −0,003) | 100% → 100% |
+| Random forest | −0,007 (−0,019 a +0,006) | **+0,004 (+0,001 a +0,007)** | 84% → **0%** |
+| Gradient boosting | −0,003 (−0,016 a +0,008) | +0,002 (−0,001 a +0,004) | 70% → 7% |
+| SVM | +0,010 (−0,001 a +0,020) | +0,008 (+0,005 a +0,011) | 3% → 0% |
+| kNN | +0,010 (+0,001 a +0,019) | +0,013 (+0,010 a +0,017) | 1% → 0% |
+| Arbre de decisió | +0,006 (−0,012 a +0,025) | +0,010 (+0,006 a +0,014) | 23% → 0% |
+| Naive Bayes | +0,027 (+0,010 a +0,043) | +0,034 (+0,028 a +0,040) | 0% → 0% |
+
+  L'interval de la log loss de la logística passa de 0,224-0,337 a 0,257-0,289: uns 5 cops més estret. Ara **la logística és millor que l'RF amb seguretat**, i empata amb el GB (l'interval inclou el 0 i el GB només la supera en un 7% dels remostrejos). La distància amb StatsBomb s'escurça de 0,025 a 0,008.
+
+- **Evidència 3: Lliga → Mundials** (`outputs/ood_results.csv`). La part de lliga (La Liga i Premier) té ara 1.246 partits (abans 35); se'n fa servir el 60% per entrenar i el 20% per calibrar.
+
+| Model | Log loss abans → ara | AUC abans → ara |
+|---|---:|---:|
+| Logística | 0,269 → 0,258 | 0,761 → 0,791 |
+| Gradient boosting | 0,280 → 0,258 | 0,720 → 0,793 |
+| Random forest | 0,273 → 0,261 | 0,746 → 0,787 |
+
+  Tots els models milloren molt fora de distribució. El GB atrapa la logística (abans era el pitjor dels tres) perquè ara té prou dades per aprendre interaccions sense sobreajustar.
+
+- **Evidència 4: partició aleatòria vs per partit** (`outputs/robustesa/particio_resum.csv`). Logística: 0,2834 ± 0,0001 en tots dos casos (AUC 0,7915 vs 0,7914). Random forest sense límit: 0,3316 vs 0,3303. Amb 1.374 partits la diferència desapareix del tot, cosa que confirma que les nostres variables no permeten "reconèixer" un partit.
+- **Hiperparàmetre C.** Amb més dades, la validació tria la logística amb C=10 en lloc de C=0,01, perquè cal menys regularització. La diferència és molt petita: log loss calibrada de validació 0,2740 (C=10) davant de 0,2743 (C=0,01). La conclusió no canvia, només el valor de C.
+- **Decisió.** Mantenim la **logística sense balanceig** com a model recomanat, i ara amb més arguments: és la millor per validació, és millor que l'RF amb seguretat, empata amb el GB, està ben calibrada (ECE 0,006) i generalitza als Mundials. Amb aquestes dades el valor de C gairebé no importa.
+- **Pendent.** El clustering (`run_clustering.py`) no s'ha tornat a executar amb el dataset ampliat. Amb molts més jugadors amb ≥10 xuts, probablement sostindria més de dos estils.
 
 ### D2b (S3) — Part no supervisada: clustering de jugadors i cercador de jugadors semblants
 
