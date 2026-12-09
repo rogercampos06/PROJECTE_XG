@@ -1,12 +1,13 @@
 """End-to-end orchestration of the StatsBombPy-to-shot-dataset pipeline."""
 
 import json
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import pandas as pd
 
-from pipeline.config import PROCESSED_DIR, SELECTED_COMPETITIONS, CompetitionSeason
+from pipeline.config import DOWNLOAD_WORKERS, PROCESSED_DIR, SELECTED_COMPETITIONS, CompetitionSeason
 from pipeline.download import DownloadError, StatsBombDownloader
 from pipeline.extraction import extract_match_shots
 from pipeline.features import build_features
@@ -47,37 +48,42 @@ class ShotPipeline:
         return clean_df
 
     def _collect_rows(self) -> Tuple[List[Dict[str, Any]], List[str]]:
-        """Collect shots from every selected match, recording failed matches."""
-        rows: List[Dict[str, Any]] = []
-        skipped: List[str] = []
-        processed_matches = 0
+        """Collect shots from every selected match, recording failed matches.
 
+        Matches are downloaded in parallel threads; results are gathered in the
+        original order so the output is deterministic.
+        """
+        jobs: List[Dict[str, Any]] = []
         for competition in self.competitions:
             matches = self.downloader.get_matches(
                 competition.competition_id,
                 competition.season_id,
             )
-
             for _, match in matches.iterrows():
-                if self.max_matches is not None and processed_matches >= self.max_matches:
-                    return rows, skipped
+                jobs.append(
+                    {
+                        "match_id": int(match["match_id"]),
+                        "competition": competition.label,
+                        "season": competition.season_id,
+                    }
+                )
+        if self.max_matches is not None:
+            jobs = jobs[: self.max_matches]
 
-                match_id = int(match["match_id"])
-                match_meta = {
-                    "match_id": match_id,
-                    "competition": competition.label,
-                    "season": competition.season_id,
-                }
+        def fetch(match_meta: Dict[str, Any]) -> Tuple[List[Dict[str, Any]], Optional[str]]:
+            try:
+                shots = self.downloader.get_shots(match_meta["match_id"])
+                return extract_match_shots(shots, match_meta), None
+            except (DownloadError, ValueError, KeyError) as exc:
+                return [], f"match {match_meta['match_id']}: {exc}"
 
-                try:
-                    shots = self.downloader.get_shots(match_id)
-                    rows.extend(extract_match_shots(shots, match_meta))
-                except (DownloadError, ValueError, KeyError) as exc:
-                    skipped.append(f"match {match_id}: {exc}")
-                    continue
-
-                processed_matches += 1
-
+        rows: List[Dict[str, Any]] = []
+        skipped: List[str] = []
+        with ThreadPoolExecutor(max_workers=DOWNLOAD_WORKERS) as pool:
+            for match_rows, error in pool.map(fetch, jobs):
+                rows.extend(match_rows)
+                if error:
+                    skipped.append(error)
         return rows, skipped
 
     def _write_outputs(
