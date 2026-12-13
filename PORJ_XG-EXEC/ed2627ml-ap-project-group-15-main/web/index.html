@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="ca">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>xG Scout</title>
+<meta name="claude:search" content="Web app d'expected goals (xG) de futbol. Es poden moure el xutador, el porter i els defenses sobre un mig camp per veure la probabilitat de gol, consultar la fitxa de xuts de cada jugador i comparar models amb i sense la posició del porter. Té un camp de gespa verd amb línies de guix i xifres grosses, a l'estil d'un panell d'analítica esportiva.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b130e);--ink:light-dark(#0e1a12,#e9efe9);--mut:light-dark(#4d5c52,#9fb0a4);--line:light-dark(#dfe5df,#24342a);--pitch:light-dark(#17693f,#0f4529);--pitch2:light-dark(#1b7547,#124f30);--chalk:#f3f7f2;--acc:#ffcf1a;--acc-ink:#1a1400;--blue:light-dark(#1f6fd1,#6aa8f5);--red:light-dark(#c8341f,#ff7a63);--card:light-dark(#f3f6f2,#122019)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700;line-height:1.05;margin:0}
+h2{font-size:clamp(30px,4.2vw,46px)}h3{font-size:24px}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.scroll{overflow-x:auto}
+button,select,input{font:inherit;font-size:16px}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.num{font-variant-numeric:tabular-nums}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<style>
+header{background:var(--pitch);color:var(--chalk);position:sticky;top:0;z-index:5;border-bottom:1px solid #ffffff22}
+header .wrap{display:flex;align-items:center;gap:20px;flex-wrap:wrap;padding:10px max(5vw,16px)}
+.logo{font:700 28px/1 "Barlow Condensed",sans-serif;display:flex;align-items:center;gap:8px}
+.logo b{background:var(--acc);color:var(--acc-ink);padding:2px 7px;border-radius:4px}
+nav{display:flex;gap:4px;flex-wrap:wrap;margin-left:auto}
+nav a{color:var(--chalk);text-decoration:none;padding:10px 14px;border-radius:6px;font-weight:600;min-height:44px;display:flex;align-items:center}
+nav a[aria-current=page]{background:#ffffff26}
+nav a:hover{background:#ffffff1a}
+</style>
+<header><div class="wrap">
+  <div class="logo"><b>xG</b> Scout</div>
+  <nav><a href="#calculadora" id="n-calculadora">Calculadora</a><a href="#jugadors" id="n-jugadors">Jugadors</a><a href="#models" id="n-models">Models</a></nav>
+</div></header>
+<div id="loading" class="band"><div class="wrap">Carregant el model i les dades… <span id="ldp" class="num"></span></div></div>
+
+<!-- ============ CALCULADORA ============ -->
+<style>
+#calc{background:var(--pitch);color:var(--chalk)}
+#calc .grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:clamp(20px,3vw,44px);align-items:start}
+@media(max-width:860px){#calc .grid{grid-template-columns:minmax(0,1fr)}}
+#calc p.lead{max-width:60ch;color:#d9e8dd;margin:10px 0 0}
+.pitchbox{background:var(--pitch2);border-radius:10px;padding:8px;touch-action:none}
+.pitch{width:100%;display:block;user-select:none}
+.tok{cursor:grab}.tok:active{cursor:grabbing}
+.xgbig{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
+.xgbig .v{font:700 clamp(64px,9vw,104px)/0.9 "Barlow Condensed",sans-serif;color:var(--acc)}
+.xgbig .l{font-size:17px;color:#d9e8dd}
+.cmp{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:6px 12px;align-items:center;margin:14px 0 6px;font-size:15px}
+.cmp .bar{height:10px;background:#ffffff1f;border-radius:5px;overflow:hidden}
+.cmp .bar i{display:block;height:100%;background:var(--chalk);border-radius:5px}
+.cmp .bar i.a{background:var(--acc)}
+.ctl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px;margin-top:18px}
+.ctl label{display:flex;flex-direction:column;gap:4px;font-size:14px;color:#d9e8dd}
+.ctl select{min-height:44px;border-radius:6px;border:0;padding:0 10px;background:#ffffff;color:#0e1a12}
+.chk{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.chk label,.pill{display:flex;align-items:center;gap:8px;background:#ffffff1a;padding:8px 12px;border-radius:999px;min-height:44px;cursor:pointer;font-size:15px}
+.chk input{width:20px;height:20px;accent-color:var(--acc)}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.btn{background:#ffffff1f;color:var(--chalk);border:0;border-radius:6px;padding:0 14px;min-height:44px;cursor:pointer;font-weight:600}
+.btn:hover{background:#ffffff33}
+.btn.on{background:var(--acc);color:var(--acc-ink)}
+.fac{margin-top:18px}
+.fac h3{font-size:20px;margin-bottom:8px}
+.frow{display:grid;grid-template-columns:8.5em minmax(0,1fr) 4em;gap:10px;align-items:center;font-size:14px;margin:5px 0}
+.ftrack{position:relative;height:14px}
+.ftrack::before{content:"";position:absolute;left:50%;top:-3px;bottom:-3px;width:1px;background:#ffffff66}
+.ftrack i{position:absolute;top:0;height:100%;border-radius:3px}
+.hint{font-size:14px;color:#cfe0d4;margin-top:8px}
+</style>
+<section id="calc" class="band view" data-v="calculadora" hidden><div class="wrap">
+  <h2>Quina probabilitat té aquest xut d'acabar en gol?</h2>
+  <p class="lead">Arrossega la pilota, el porter (groc) i els defenses (vermells). Sobre la línia de gol, en groc la part de porteria que es veu lliure i en vermell la que algú tapa. L'xG es recalcula a cada moviment.</p>
+  <div class="grid" style="margin-top:22px">
+    <div>
+      <div class="pitchbox"><svg id="cpitch" class="pitch" viewBox="-2 -5 84 49" aria-label="Mig camp interactiu"></svg></div>
+      <div class="row">
+        <button class="btn" id="addDef">+ Defensa</button>
+        <button class="btn" id="rmDef">− Defensa</button>
+        <span style="flex:1"></span>
+        <button class="btn" data-p="0">Un contra un</button>
+        <button class="btn" data-p="1">Des de fora</button>
+        <button class="btn" data-p="2">Cap en córner</button>
+        <button class="btn" data-p="3">Porter avançat</button>
+      </div>
+    </div>
+    <div>
+      <div class="xgbig"><span class="v num" id="xgv">–</span><span class="l" id="xgl">xG amb porter i defenses</span></div>
+      <div class="cmp" id="cmp"></div>
+      <div class="hint" id="geo"></div>
+      <div class="ctl">
+        <label>Part del cos<select id="body_part"></select></label>
+        <label>Tipus de xut<select id="shot_type"></select></label>
+        <label>Tècnica<select id="technique"></select></label>
+        <label>Origen de la jugada<select id="play_pattern"></select></label>
+      </div>
+      <div class="chk">
+        <label><input type="checkbox" id="first_time"> Primer toc</label>
+        <label><input type="checkbox" id="one_on_one"> Un contra un</label>
+        <label><input type="checkbox" id="under_pressure"> Sota pressió</label>
+      </div>
+      <div class="fac">
+        <h3>Què puja i què baixa l'xG</h3>
+        <div id="fac"></div>
+        <div class="hint">Aportació de cada grup de variables respecte a un xut mitjà, en escala logit de la regressió logística. A la dreta, augmenta la probabilitat de gol.</div>
+      </div>
+    </div>
+  </div>
+</div></section>
+
+<!-- ============ JUGADORS ============ -->
+<style>
+#plays .grid{display:grid;grid-template-columns:minmax(220px,300px) minmax(0,1fr);gap:clamp(20px,3vw,40px);margin-top:22px}
+@media(max-width:860px){#plays .grid{grid-template-columns:minmax(0,1fr)}}
+#q{width:100%;min-height:44px;border:1px solid var(--line);border-radius:6px;padding:0 12px;background:var(--bg);color:var(--ink)}
+.sorts{display:flex;gap:6px;margin:10px 0;flex-wrap:wrap}
+.sorts button{border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:999px;padding:0 12px;min-height:40px;cursor:pointer;font-size:14px}
+.sorts button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+#plist{list-style:none;margin:0;padding:0;max-height:620px;overflow-y:auto;border-top:1px solid var(--line)}
+#plist li button{width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:9px 6px;color:var(--ink);cursor:pointer;display:flex;justify-content:space-between;gap:8px;font-size:15px}
+#plist li button:hover{background:var(--card)}
+#plist li button[aria-current=true]{background:var(--card);font-weight:600;box-shadow:inset 3px 0 var(--pitch)}
+#plist small{color:var(--mut);white-space:nowrap}
+.phead{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:baseline}
+.badge{background:var(--pitch);color:var(--chalk);padding:4px 10px;border-radius:999px;font-size:14px;font-weight:600}
+.pfig{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:18px 0}
+@media(max-width:600px){.pfig{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.pfig div{border-top:3px solid var(--line);padding-top:6px}
+.pfig div.k{border-color:var(--acc)}
+.pfig b{display:block;font:700 38px/1 "Barlow Condensed",sans-serif}
+.pfig span{font-size:14px;color:var(--mut)}
+.pbody{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(18px,3vw,36px)}
+@media(max-width:1000px){.pbody{grid-template-columns:minmax(0,1fr)}}
+.mapbox{background:var(--pitch);border-radius:10px;padding:8px}
+.leg{display:flex;gap:16px;flex-wrap:wrap;font-size:14px;color:var(--mut);margin-top:8px}
+.leg i{display:inline-block;width:12px;height:12px;border-radius:50%;vertical-align:-1px;margin-right:5px}
+.srow{display:grid;grid-template-columns:10em minmax(0,1fr) 4em;gap:10px;align-items:center;font-size:14px;margin:9px 0}
+.strack{position:relative;height:8px;background:var(--card);border-radius:4px;border:1px solid var(--line)}
+.strack .m{position:absolute;top:-5px;width:4px;height:18px;margin-left:-2px;background:var(--mut);border-radius:2px;opacity:.6}
+.strack .p{position:absolute;top:-6px;width:18px;height:18px;margin-left:-9px;background:var(--pitch);border:3px solid var(--bg);border-radius:50%;box-shadow:0 0 0 1px var(--pitch)}
+</style>
+<section id="plays" class="band view" data-v="jugadors" hidden><div class="wrap">
+  <h2>Fitxa de jugador: marca més o menys del que li toca?</h2>
+  <p style="color:var(--mut);max-width:70ch;margin:10px 0 0">280 jugadors amb 30 xuts o més (sense penals). L'xG de cada xut surt del nostre model de porteria lliure (porter i defenses), calculat out-of-fold per partit: cap xut rep una predicció d'un model que l'hagi vist entrenant.</p>
+  <div class="grid">
+    <div>
+      <input id="q" type="search" placeholder="Busca un jugador o equip" aria-label="Busca un jugador">
+      <div class="sorts" id="sorts"><button data-s="shots" class="on">Més xuts</button><button data-s="over">Gols − xG ↑</button><button data-s="under">Gols − xG ↓</button></div>
+      <ul id="plist"></ul>
+    </div>
+    <div id="pcard"></div>
+  </div>
+</div></section>
+
+<!-- ============ MODELS ============ -->
+<style>
+#mods .lead{color:var(--mut);max-width:72ch;margin:12px 0 0}
+.kfig{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;margin:26px 0 8px;border-radius:10px;overflow:hidden}
+@media(max-width:760px){.kfig{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.kfig div{padding:16px 18px;background:var(--card)}
+.kfig div.k{background:var(--acc);color:var(--acc-ink)}
+.kfig b{display:block;font:700 clamp(36px,4.5vw,52px)/1 "Barlow Condensed",sans-serif}
+.kfig span{font-size:14px}
+.msec{margin-top:clamp(34px,5vw,60px)}
+.msec>p{color:var(--mut);max-width:72ch;margin:8px 0 16px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,3vw,44px)}
+@media(max-width:900px){.two{grid-template-columns:minmax(0,1fr)}}
+.brow{display:grid;grid-template-columns:14em minmax(0,1fr) 5.2em;gap:10px;align-items:center;font-size:15px;margin:6px 0}
+@media(max-width:600px){.brow{grid-template-columns:9em minmax(0,1fr) 4.6em;font-size:14px}}
+.btrack{height:22px;background:var(--card);border-radius:4px;position:relative;overflow:hidden}
+.btrack i{position:absolute;left:0;top:0;bottom:0;background:var(--mut);border-radius:4px}
+.btrack i.best{background:var(--pitch)}.btrack i.sb{background:transparent;border:2px dashed var(--mut)}
+.btrack i.acc{background:var(--acc)}
+.grp{font-weight:600;margin:16px 0 4px;font-size:15px}
+.ax{font-size:13px;color:var(--mut);display:flex;justify-content:space-between;margin-left:calc(14em + 10px);margin-right:calc(5.2em + 10px)}
+@media(max-width:600px){.ax{margin-left:calc(9em + 10px);margin-right:calc(4.6em + 10px)}}
+.crow{display:grid;grid-template-columns:9em minmax(0,1fr) 3.4em;gap:10px;align-items:center;font-size:14px;margin:7px 0}
+.ctrack{position:relative;height:20px}
+.ctrack .one{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--mut);opacity:.6}
+.ctrack .ci{position:absolute;top:8px;height:4px;background:var(--blue);opacity:.45;border-radius:2px}
+.ctrack .pt{position:absolute;top:3px;width:14px;height:14px;margin-left:-7px;border-radius:50%;background:var(--blue)}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line)}
+th{font-size:14px;color:var(--mut);font-weight:600}
+td.r,th.r{text-align:right}
+.note{font-size:14px;color:var(--mut);margin-top:8px}
+#calsvg{width:100%;height:340px;display:block}
+.lim{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+@media(max-width:860px){.lim{grid-template-columns:minmax(0,1fr)}}
+.lim div{border-top:3px solid var(--ink);padding-top:10px}
+.lim h3{font-size:22px;margin-bottom:6px}
+.lim p{margin:0;color:var(--mut)}
+</style>
+<section id="mods" class="band view" data-v="models" hidden><div class="wrap">
+  <h2>Saber on és el porter millora l'xG més que canviar d'algorisme</h2>
+  <p class="lead">Mateixa validació per a tots: 5 folds agrupats per partit sobre <span id="mmeta"></span>. Sense la posició dels jugadors, totes les famílies de models queden pràcticament empatades. En afegir el porter i els defenses, el model s'acosta molt a l'xG comercial de StatsBomb.</p>
+  <div class="kfig" id="kfig"></div>
+
+  <div class="msec">
+    <h3>Log loss per variant (més baix = millor)</h3>
+    <p>Out-of-fold per partit. L'eix comença a 0,265 per poder veure les diferències: entre el pitjor i el millor hi ha menys de 0,012.</p>
+    <div id="cmpbars"></div>
+    <div class="ax" id="cmpax"></div>
+    <p class="note" id="cmpnote"></p>
+  </div>
+
+  <div class="msec">
+    <h3>Prova de sentit comú: si el porter s'aparta, l'xG ha de pujar</h3>
+    <p>Agafem 1.500 xuts reals, hi movem el porter i els defenses, i mirem en quin percentatge el model fa el que toca respecte al model base. El model amb la distància porter–xutador (<code>gk_dist_xut</code>) la feia servir com una segona mesura de la distància del xut: si el porter s'allunyava, l'xG baixava. La porteria lliure és una fracció entre 0 i 1 i no ho pot fer.</p>
+    <div class="scroll"><table class="stack" id="sanity"></table></div>
+  </div>
+
+  <div class="msec two">
+    <div>
+      <h3>Fora de distribució: entrenat amb lligues, provat als Mundials</h3>
+      <p>Lligues (La Liga i Premier League) per entrenar, i tots els xuts dels Mundials 2018 i 2022 com a test.</p>
+      <div id="oodbars"></div>
+    </div>
+    <div>
+      <h3>Calibratge: quan diu 0,3, n'entren 3 de cada 10?</h3>
+      <p>xG predit contra la taxa real de gol per trams. La diagonal és el calibratge perfecte.</p>
+      <svg id="calsvg" role="img" aria-label="Corba de calibratge"></svg>
+      <div class="leg" id="calleg"></div>
+    </div>
+  </div>
+
+  <div class="msec">
+    <h3>On és el porter quan es marca més del que s'esperava?</h3>
+    <p>Gols reals dividits per l'xG del model base (que no sap on és el porter). Per sobre d'1 entren més gols dels que indica la posició del xut. Les barres són l'IC 95% amb bootstrap per partits.</p>
+    <div id="posrows"></div>
+  </div>
+
+  <div class="msec two">
+    <div>
+      <h3>Porters: hi ha talent per aturar, o és sort?</h3>
+      <p id="gksum"></p>
+      <div class="scroll"><table class="stack" id="gktab"></table></div>
+      <p class="note">Gols evitats = xG dels xuts a porta (model amb les variables originals del porter i els defenses) − gols encaixats, per 100 xuts a porta, ajustat amb Bayes empíric. Porters amb 50 xuts a porta o més.</p>
+    </div>
+    <div>
+      <h3>Famílies de models, sense porter (test 60/20/20)</h3>
+      <p>Cerca de la setmana 3: 7 famílies, 3 estratègies de balanceig i calibratge de Platt. Test de <span id="s3n"></span> xuts mai vistos.</p>
+      <div id="s3bars"></div>
+    </div>
+  </div>
+
+  <div class="msec">
+    <h3>Limitacions que cal tenir presents</h3>
+    <div class="lim" style="margin-top:14px">
+      <div><h3>Biaix cap al Barça</h3><p>De La Liga, l'open data de StatsBomb només té partits del Barcelona. La Premier 2015/16 i els Mundials ho compensen en part, però els jugadors del Barça hi són sobrerepresentats.</p></div>
+      <div><h3>Una sola foto per xut</h3><p>El freeze frame diu on era cada jugador, però no cap on es movia ni l'alçada de la pilota. L'xG de StatsBomb encara fa servir més informació que nosaltres.</p></div>
+      <div><h3>Volum sense minuts</h3><p>No tenim els minuts jugats, i per això la fitxa descriu l'estil i l'eficàcia del jugador, no quantes ocasions genera per partit.</p></div>
+    </div>
+  </div>
+</div></section>
+
+<style>
+footer{background:var(--pitch);color:#d9e8dd;font-size:14px}
+footer a{color:var(--chalk)}
+</style>
+<footer class="band"><div class="wrap">Dades: <a href="https://github.com/statsbomb/open-data">StatsBomb Open Data</a> (La Liga 2004/05–2020/21, Premier League 2015/16, Mundials 2018 i 2022). Projecte d'aprenentatge automàtic, grup 15. Penals exclosos.</div></footer>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const f=(v,d=3)=>Number(v).toFixed(d).replace('.',',');
+const fi=v=>Math.round(v).toLocaleString('ca-ES');
+const CAT={body_part:{"Right Foot":"Peu dret","Left Foot":"Peu esquerre","Head":"Cap","Other":"Altres"},
+ shot_type:{"Open Play":"Jugada","Free Kick":"Falta directa","Corner":"Córner directe"},
+ technique:{"Normal":"Normal","Half Volley":"Mitja volea","Volley":"Volea","Lob":"Vaselina","Overhead Kick":"Xilena","Diving Header":"Cap en planxa","Backheel":"Taló"},
+ play_pattern:{"Regular Play":"Jugada normal","From Counter":"Contraatac","From Corner":"Després de córner","From Free Kick":"Després de falta","From Throw In":"Després de servei de banda","From Goal Kick":"Després de servei de porta","From Keeper":"Després de joc del porter","From Kick Off":"Després de sacada","Other":"Altres"}};
+let D=null;
+
+/* ---------- geometria i model ---------- */
+const GX=120,GY=40,PL=36,PH=44;
+const dist=(a,b,c,d)=>Math.hypot(a-c,b-d);
+const angle=(x,y)=>{const dx=GX-x,ay=PL-y,by=PH-y;return Math.abs(Math.atan2(dx*by-ay*dx,dx*dx+ay*by))};
+function inTri(p,a,b,c){const cr=(o,u,v)=>(u[0]-o[0])*(v[1]-o[1])-(u[1]-o[1])*(v[0]-o[0]);const d=[cr(a,b,p),cr(b,c,p),cr(c,a,p)];return !(Math.min(...d)<0&&Math.max(...d)>0)}
+// Porteria lliure: 41 línies del xutador a la boca de gol; un rival les talla si és a menys de r
+function blocked(sx,sy,pts,r){const out=[];for(let i=0;i<41;i++){const gy=PL+(PH-PL)*i/40,dx=GX-sx,dy=gy-sy,l2=dx*dx+dy*dy||1e-9;let hit=false;
+  for(const [px,py] of pts){let t=((px-sx)*dx+(py-sy)*dy)/l2;if(t<=0)continue;t=Math.min(t,1);if(Math.hypot(px-(sx+t*dx),py-(sy+t*dy))<r){hit=true;break}}out.push(hit)}return out}
+function feats(s){
+  const x=s.x,y=s.y,d=dist(x,y,GX,GY),a=angle(x,y);
+  const v={x,y,distance:d,angle_rad:a,first_time:+s.first_time,one_on_one:+s.one_on_one,under_pressure:+s.under_pressure,
+    log_distance:Math.log1p(d),distance_sq:d*d,angle_sq:a*a,distance_x_angle:d*a};
+  for(const c of Object.keys(CAT))v[c+'_'+s[c]]=1;
+  const sh=[x,y],lo=[GX,PL],hi=[GX,PH];
+  v.def_al_con=s.defs.filter(p=>inTri(p,sh,lo,hi)).length;
+  v.def_a_prop=s.defs.filter(p=>dist(p[0],p[1],x,y)<=2).length;
+  const bg=blocked(x,y,[s.gk],1.5),bd=blocked(x,y,s.defs,.6),n=bg.length;
+  v.porta_lliure_porter=1-bg.filter(Boolean).length/n;
+  v.porta_lliure_defenses=1-bd.filter(Boolean).length/n;
+  v.porta_lliure_total=1-bg.filter((b,i)=>b||bd[i]).length/n;
+  v.gk_dist_gol=Math.log1p(Math.min(dist(s.gk[0],s.gk[1],GX,GY),15));
+  v._open=bg.map((b,i)=>!(b||bd[i]));
+  return v;
+}
+function predict(m,v){let z=m.intercept;const parts={};m.cols.forEach((c,i)=>{const t=m.coef[i]*(((v[c]||0)-m.mean[i])/m.scale[i]);z+=t;const g=grp(c);parts[g]=(parts[g]||0)+t});return {p:1/(1+Math.exp(-z)),parts}}
+function grp(c){if(c==='porta_lliure_porter'||c.startsWith('gk_'))return'Porter';if(c==='porta_lliure_defenses'||c.startsWith('def_'))return'Defenses';if(c==='porta_lliure_total')return'Porteria lliure';
+  if(c.startsWith('body_part'))return'Part del cos';if(c.startsWith('technique')||c.startsWith('shot_type'))return'Tècnica i tipus';
+  if(c.startsWith('play_pattern'))return'Origen jugada';if(c==='first_time')return'Primer toc';if(c==='one_on_one')return'Un contra un';
+  if(c==='under_pressure')return'Pressió';return'Posició del xut'}
+
+/* ---------- dibuix del camp (vertical, porteria a dalt) ---------- */
+const P=(x,y)=>[y,120-x]; // coordenades StatsBomb -> SVG
+function pitchLines(){
+  const L='fill="none" stroke="#f3f7f2" stroke-width=".35" stroke-opacity=".85"';
+  return `<rect x="-2" y="-5" width="84" height="68" fill="transparent"/>
+  <rect x="0" y="0" width="80" height="60" ${L}/>
+  <rect x="18" y="0" width="44" height="18" ${L}/><rect x="30" y="0" width="20" height="6" ${L}/>
+  <rect x="36" y="-2.4" width="8" height="2.4" fill="#ffffff22" stroke="#f3f7f2" stroke-width=".35"/>
+  <circle cx="40" cy="12" r=".45" fill="#f3f7f2"/>
+  <path d="M32.7 18 A10 10 0 0 0 47.3 18" ${L}/>
+  <path d="M30 60 A10 10 0 0 1 50 60" ${L}/>`;
+}
+for(const s of document.querySelectorAll('svg.pitch'))s.innerHTML=pitchLines();
+
+/* ---------- estat de la calculadora ---------- */
+const S={x:106,y:33,gk:[118.6,38.5],defs:[[112,36.5],[110,45]],body_part:'Right Foot',shot_type:'Open Play',technique:'Normal',play_pattern:'Regular Play',first_time:false,one_on_one:false,under_pressure:false};
+const PRE=[
+ {x:110,y:40,gk:[116.5,40],defs:[],one_on_one:true,first_time:false,under_pressure:false,body_part:'Right Foot',technique:'Normal',play_pattern:'From Counter',shot_type:'Open Play'},
+ {x:96,y:36,gk:[118.8,39.5],defs:[[106,38],[104,43],[108,34]],one_on_one:false,first_time:false,under_pressure:true,body_part:'Right Foot',technique:'Normal',play_pattern:'Regular Play',shot_type:'Open Play'},
+ {x:113,y:42,gk:[119,40.5],defs:[[114,40],[112,45],[116,38]],one_on_one:false,first_time:true,under_pressure:true,body_part:'Head',technique:'Normal',play_pattern:'From Corner',shot_type:'Open Play'},
+ {x:100,y:30,gk:[110,36],defs:[[104,40]],one_on_one:false,first_time:true,under_pressure:false,body_part:'Left Foot',technique:'Lob',play_pattern:'From Counter',shot_type:'Open Play'}];
+const svg=$('#cpitch');
+function renderCalc(){
+  const [sx,sy]=P(S.x,S.y),[l1,l2]=P(GX,PL),[h1,h2]=P(GX,PH);
+  const tok=(k,x,y,fill,txt,r=1.6)=>{const [a,b]=P(x,y);return `<g class="tok" data-k="${k}" transform="translate(${a} ${b})"><circle r="3.4" fill="transparent"/><circle r="${r}" fill="${fill}" stroke="#0e1a12" stroke-width=".35"/>${txt?`<text y=".65" text-anchor="middle" font-size="1.7" font-weight="700" fill="#0e1a12">${txt}</text>`:''}</g>`};
+  let h=pitchLines()+`<polygon points="${sx},${sy} ${l1},${l2} ${h1},${h2}" fill="#ffcf1a" fill-opacity=".18" stroke="#ffcf1a" stroke-opacity=".6" stroke-width=".25"/>`;
+  S.defs.forEach((d,i)=>h+=tok('d'+i,d[0],d[1],'#e8553f',''));
+  h+=tok('gk',S.gk[0],S.gk[1],'#ffcf1a','P');
+  h+=tok('ball',S.x,S.y,'#ffffff','',1.25);
+  const v=feats(S);
+  v._open.forEach((o,i)=>{const [a,b]=P(GX,PL+(PH-PL)*i/40);h+=`<rect x="${a-.1}" y="${b-.9}" width=".22" height=".9" fill="${o?'#ffcf1a':'#e8553f'}"/>`});
+  svg.innerHTML=h;
+  const full=predict(D.models.porteria_lliure,v),base=predict(D.models.base,v);
+  $('#xgv').textContent=f(full.p,2);
+  $('#cmp').innerHTML=[['Amb porter i defenses',full.p,'a'],['Només el xut (model base)',base.p,'']].map(([l,p,c])=>`<span>${l}</span><span class="bar"><i class="${c}" style="width:${Math.min(100,p*100/0.8)}%"></i></span><b class="num">${f(p,3)}</b>`).join('');
+  const d=v.distance*0.9144;
+  $('#geo').textContent=`Distància a porteria ${f(v.distance,1)} unitats (≈ ${f(d,1)} m) · angle de visió ${f(v.angle_rad*180/Math.PI,0)}° · porteria lliure ${f(v.porta_lliure_total*100,0)}% (el porter en tapa ${f((1-v.porta_lliure_porter)*100,0)}%, els defenses ${f((1-v.porta_lliure_defenses)*100,0)}%)`;
+  const order=['Posició del xut','Part del cos','Tècnica i tipus','Origen jugada','Primer toc','Un contra un','Pressió','Porter','Defenses','Porteria lliure'];
+  const mx=Math.max(1.5,...order.map(k=>Math.abs(full.parts[k]||0)));
+  $('#fac').innerHTML=order.map(k=>{const t=full.parts[k]||0,w=Math.abs(t)/mx*50;return `<div class="frow"><span>${k}</span><span class="ftrack"><i style="left:${t<0?50-w:50}%;width:${w}%;background:${t<0?'#ff8c78':'#ffcf1a'}"></i></span><span class="num" style="text-align:right">${t>0?'+':''}${f(t,2)}</span></div>`}).join('');
+  for(const c of Object.keys(CAT))$('#'+c).value=S[c];
+  for(const c of ['first_time','one_on_one','under_pressure'])$('#'+c).checked=S[c];
+}
+function svgPt(e){const pt=svg.createSVGPoint();pt.x=e.clientX;pt.y=e.clientY;return pt.matrixTransform(svg.getScreenCTM().inverse())}
+let drag=null;
+svg.addEventListener('pointerdown',e=>{const g=e.target.closest('.tok');if(!g)return;drag=g.dataset.k;svg.setPointerCapture(e.pointerId);e.preventDefault()});
+svg.addEventListener('pointermove',e=>{if(!drag)return;const q=svgPt(e);let x=Math.max(77,Math.min(120,120-q.y)),y=Math.max(0,Math.min(80,q.x));
+  if(drag==='ball'){S.x=Math.min(x,119.5);S.y=y}else if(drag==='gk')S.gk=[x,y];else S.defs[+drag.slice(1)]=[x,y];renderCalc()});
+const end=()=>drag=null;svg.addEventListener('pointerup',end);svg.addEventListener('pointercancel',end);
+$('#addDef').onclick=()=>{if(S.defs.length<6){S.defs.push([108+Math.random()*6,32+Math.random()*16]);renderCalc()}};
+$('#rmDef').onclick=()=>{S.defs.pop();renderCalc()};
+document.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{const p=PRE[+b.dataset.p];Object.assign(S,JSON.parse(JSON.stringify(p)));renderCalc()});
+
+/* ---------- jugadors ---------- */
+const CL=['Xutador de segona línia',"Rematador d'àrea"];
+const SF=[['dist_mitjana','Distància mitjana',v=>f(v,1)],['angle_mitja','Angle mitjà',v=>f(v*180/Math.PI,0)+'°'],['pct_fora_area',"Xuts de fora de l'àrea",v=>f(v*100,0)+'%'],['pct_cap','De cap',v=>f(v*100,0)+'%'],['pct_esquerra','Amb l’esquerra (peu)',v=>f(v*100,0)+'%'],['pct_primer_toc','Primer toc',v=>f(v*100,0)+'%'],['pct_pressio','Sota pressió',v=>f(v*100,0)+'%'],['pct_un_contra_un','Un contra un',v=>f(v*100,0)+'%'],['pct_pilota_aturada','De pilota aturada',v=>f(v*100,0)+'%'],['xg_per_xut','xG per xut',v=>f(v,3)]];
+const norm=s=>s.normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
+let sortBy='shots',cur=null;
+function renderList(){
+  const q=norm($('#q').value.trim());
+  let L=D.players.filter(p=>!q||norm(p.n+' '+p.t).includes(q));
+  if(sortBy==='over')L=[...L].sort((a,b)=>(b.goals-b.xg)-(a.goals-a.xg));
+  if(sortBy==='under')L=[...L].sort((a,b)=>(a.goals-a.xg)-(b.goals-b.xg));
+  $('#plist').innerHTML=L.map(p=>{const g=p.goals-p.xg;return `<li><button data-n="${esc(p.n)}" aria-current="${p===cur}"><span>${esc(p.n)}</span><small class="num">${sortBy==='shots'?p.shots+' xuts':(g>0?'+':'')+f(g,1)}</small></button></li>`}).join('')||'<li style="padding:12px;color:var(--mut)">Cap jugador coincideix.</li>';
+}
+$('#plist').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;cur=D.players.find(p=>p.n===b.dataset.n);renderPlayer();renderList()});
+$('#q').addEventListener('input',renderList);
+$('#sorts').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;sortBy=b.dataset.s;document.querySelectorAll('#sorts button').forEach(x=>x.classList.toggle('on',x===b));renderList()});
+function renderPlayer(){
+  const p=cur,g=p.goals-p.xg,cm=D.cluster_means[p.k];
+  const shots=[...p.s].sort((a,b)=>a[3]-b[3]);
+  const dots=shots.map(s=>{const [a,b]=P(s[0],s[1]);const r=0.45+Math.sqrt(s[2])*2.3;return s[3]?`<circle cx="${a}" cy="${b}" r="${r}" fill="#ffcf1a" stroke="#0e1a12" stroke-width=".2"/>`:`<circle cx="${a}" cy="${b}" r="${r}" fill="none" stroke="#f3f7f2" stroke-opacity=".75" stroke-width=".22"/>`}).join('');
+  const far=p.s.filter(s=>s[0]<60).length;
+  const rows=SF.map(([k,l,fm])=>{const [lo,,hi]=D.style_pct[k],pos=x=>Math.max(0,Math.min(100,(x-lo)/(hi-lo)*100));return `<div class="srow"><span>${l}</span><span class="strack"><span class="m" style="left:${pos(cm[k])}%" title="Mitjana del clúster"></span><span class="p" style="left:${pos(p.prof[k])}%"></span></span><b class="num" style="text-align:right">${fm(p.prof[k])}</b></div>`}).join('');
+  $('#pcard').innerHTML=`<div class="phead"><h3 style="font-size:clamp(28px,3.4vw,38px)">${esc(p.n)}</h3><span class="badge">${CL[p.k]}</span></div>
+  <div style="color:var(--mut);margin-top:6px">${esc(p.t)} · ${p.c.map(esc).join(', ')}</div>
+  <div class="pfig"><div><b class="num">${p.shots}</b><span>xuts sense penals</span></div><div><b class="num">${p.goals}</b><span>gols</span></div><div><b class="num">${f(p.xg,1)}</b><span>xG del nostre model</span></div><div class="k"><b class="num">${g>0?'+':''}${f(g,1)}</b><span>gols − xG</span></div></div>
+  <div class="pbody"><div><div class="mapbox"><svg class="pitch" viewBox="-2 -5 84 68" role="img" aria-label="Mapa de xuts">${pitchLines()}${dots}</svg></div>
+  <div class="leg"><span><i style="background:#ffcf1a"></i>Gol</span><span><i style="border:1.5px solid var(--mut)"></i>No gol</span><span>Mida = xG</span>${far?`<span>${far} xuts des del propi camp no surten al mapa</span>`:''}</div>
+  <p class="note">Referència: l'xG de StatsBomb per als mateixos xuts suma ${f(p.sb,1)}, i el nostre model sense porter ${f(p.xgb,1)}.</p></div>
+  <div><h3 style="font-size:22px">Perfil d'estil</h3><p class="note" style="margin-top:2px">El punt és el jugador; la marca grisa, la mitjana del seu clúster. Escala entre els percentils 5 i 95 dels 280 jugadors.</p>${rows}
+  <p class="note">${Math.abs(g)<2?'Amb aquest volum de xuts, la diferència entre gols i xG és petita i pot ser soroll.':g>0?'Marca per sobre del que indiquen les seves ocasions. Amb pocs xuts pot ser sort; amb molts, sol indicar una bona definició.':'Marca per sota del que indiquen les seves ocasions.'}</p></div></div>`;
+}
+
+/* ---------- models ---------- */
+const VN={porteria_lliure:'Porteria lliure (nova)',base:'Només el xut',defenses:'+ defenses',porter:'+ porter',porter_defenses:'+ porter i defenses','referència':'StatsBomb'};
+const MN={logreg:'Logística',gradient_boosting:'Gradient boosting',statsbomb_xg:'StatsBomb (referència)'};
+function bars(el,rows,lo,hi){el.innerHTML=rows.map(r=>r.g?`<div class="grp">${r.g}</div>`:`<div class="brow"><span>${r.l}</span><span class="btrack"><i class="${r.c||''}" style="width:${Math.max(1,(r.v-lo)/(hi-lo)*100)}%"></i></span><b class="num" style="text-align:right">${f(r.v,4)}</b></div>`).join('')}
+function renderModels(){
+  const C=D.comparison,m=D.meta,get=(k,v)=>C.find(r=>r.model===k&&r.variables===v);
+  const b=get('logreg','base'),pd=get('logreg','porteria_lliure'),old=get('logreg','porter_defenses'),sb=C.find(r=>r.model==='statsbomb_xg');
+  $('#mmeta').textContent=`${fi(m.shots)} xuts de ${fi(m.matches)} partits (${fi(m.goals)} gols)`;
+  $('#kfig').innerHTML=[[f(b.log_loss,4)+' → '+f(pd.log_loss,4),'log loss de la logística, base → porteria lliure','k'],[f(b.auc,3)+' → '+f(pd.auc,3),'AUC, base → porteria lliure',''],[f(sb.log_loss,4),'log loss de StatsBomb (referència)',''],[Math.round((b.log_loss-pd.log_loss)/(b.log_loss-sb.log_loss)*100)+'%',"de la distància amb StatsBomb que s'escurça",'']].map(([v,l,c])=>`<div class="${c}"><b class="num">${v}</b><span>${l}</span></div>`).join('');
+  const lo=.265,hi=.2855,rows=[];
+  for(const k of ['logreg','gradient_boosting']){rows.push({g:MN[k]});for(const v of ['base','defenses','porter','porter_defenses','porteria_lliure']){const r=get(k,v);rows.push({l:VN[v],v:r.log_loss,c:v==='porteria_lliure'?'best':''})}}
+  rows.push({g:'Referència'});rows.push({l:'xG de StatsBomb',v:sb.log_loss,c:'sb'});
+  bars($('#cmpbars'),rows,lo,hi);$('#cmpax').innerHTML=`<span>${f(lo,3)}</span><span>${f(hi,3)}</span>`;
+  $('#cmpnote').textContent=`Porteria lliure respecte al model base: ${f(pd.dif_logloss_vs_base,4)} de log loss, IC 95% [${f(pd.ic95_baix,4)}, ${f(pd.ic95_alt,4)}], bootstrap per partits. L'xG de StatsBomb suma ${fi(sb.xg_total)} davant de ${fi(sb.gols)} gols reals; el nostre, ${fi(pd.xg_total)}.`;
+  const O=D.ood,oo=[];for(const k of ['logreg','gradient_boosting']){oo.push({g:MN[k]});for(const v of ['base','porter_defenses','porteria_lliure']){const r=O.find(x=>x.model===k&&x.variables===v);oo.push({l:VN[v],v:r.log_loss,c:v==='porteria_lliure'?'best':''})}}
+  bars($('#oodbars'),oo,.24,.262);
+  // test S3
+  const T=D.test_s3,TN={baseline_constant:'Constant',statsbomb_xg:'StatsBomb',logreg:'Logística',knn:'kNN',random_forest:'Random forest',gradient_boosting:'Gradient boosting',svm:'SVM',decision_tree:'Arbre de decisió',naive_bayes:'Naive Bayes'};
+  $('#s3n').textContent='6.867';
+  bars($('#s3bars'),T.filter(r=>r.model!=='baseline_constant').sort((a,b)=>a.log_loss-b.log_loss).map(r=>({l:TN[r.model],v:r.log_loss,c:r.model==='statsbomb_xg'?'sb':r.model==='logreg'?'best':''})),.25,.31);
+  // posició porter
+  const PO=D.positioning,mx=1.6,mn=.7,X=v=>(v-mn)/(mx-mn)*100;let last='',h='';
+  for(const r of PO){if(r.variable!==last){h+=`<div class="grp">${esc(r.variable)}</div>`;last=r.variable}
+    h+=`<div class="crow"><span>${esc(r.tram)} <small style="color:var(--mut)">(${fi(r.xuts)})</small></span><span class="ctrack"><span class="one" style="left:${X(1)}%"></span><span class="ci" style="left:${X(r.ic95_baix)}%;width:${X(r.ic95_alt)-X(r.ic95_baix)}%"></span><span class="pt" style="left:${X(r.gols_entre_xg)}%"></span></span><b class="num" style="text-align:right">${f(r.gols_entre_xg,2)}</b></div>`}
+  $('#posrows').innerHTML=h+`<div class="ax" style="margin-left:calc(9em + 10px);margin-right:calc(3.4em + 10px)"><span>${f(mn,1)}</span><span>1,0</span><span>${f(mx,1)}</span></div>`;
+  const SN={porter_defenses:'Distància porter–xutador',porteria_lliure:'Porteria lliure (nova)'},SC=[...new Set(D.sanity.map(r=>r.escenari))];
+  $('#sanity').innerHTML=`<thead><tr><th>Escenari</th><th>Esperat</th>${Object.values(SN).map(n=>`<th class="r">${n}</th>`).join('')}</tr></thead><tbody>`+SC.map(e=>{const rs=D.sanity.filter(r=>r.escenari===e);
+    return `<tr><td>${esc(e[0].toUpperCase()+e.slice(1))}</td><td>${esc(rs[0].esperat)}</td>${Object.keys(SN).map(k=>{const r=rs.find(x=>x.model===k),ok=r.xuts_que_compleixen>=.95;return `<td class="r num" style="font-weight:600;color:${ok?'var(--pitch)':'var(--red)'}">${f(r.xuts_que_compleixen*100,1)}% <small style="font-weight:400;color:var(--mut)">xG ${f(r.xg_mitja,2)}</small></td>`}).join('')}</tr>`}).join('')+'</tbody>';
+  // porters
+  const S2=Object.fromEntries(D.keepers_summary.map(r=>[r.mesura,r.valor])),K=D.keepers;
+  $('#gksum').textContent=`Només ${S2['porters amb |z| > 1,96']} dels ${S2['porters amb >= 50 xuts a porta']} porters surten de la franja de l'atzar (n'esperaríem ${f(S2['esperats només per atzar'],1)} per pura sort). Les aturades gairebé no es repeteixen entre dues meitats dels partits (correlació ${f(S2['correlació entre meitats: aturades'],2)}), però la col·locació sí (${f(S2['correlació entre meitats: collocacio'],2)}).`;
+  const sel=[...K.slice(0,6),...K.slice(-3)];
+  $('#gktab').innerHTML=`<thead><tr><th>Porter</th><th class="r">Xuts a porta</th><th class="r">Gols evitats /100</th><th class="r">Col·locació /100</th></tr></thead><tbody>`+sel.map((r,i)=>`${i===6?'<tr><td colspan="4" style="color:var(--mut)">…</td></tr>':''}<tr><td>${esc(r.porter)}</td><td class="r num">${r.xuts_a_porta}</td><td class="r num">${r.evitats_per_100_ajustat>0?'+':''}${f(r.evitats_per_100_ajustat,1)}</td><td class="r num">${r.collocacio_per_100_xuts>0?'+':''}${f(r.collocacio_per_100_xuts,1)}</td></tr>`).join('')+'</tbody>';
+  // calibratge
+  const cols={'Logística base':'var(--mut)','Logística porteria lliure':'var(--pitch)','StatsBomb':'var(--blue)'};
+  $('#calleg').innerHTML=Object.entries(cols).map(([k,c])=>`<span><i style="background:${c}"></i>${k}</span>`).join('');
+  drawCal();
+}
+function drawCal(){const el=$('#calsvg');if(!D||!el.clientWidth)return;const W=el.clientWidth,H=340,m={l:44,r:12,t:10,b:36},mx=Math.ceil(Math.max(...Object.values(D.calibration).flat().flatMap(p=>[p[0],p[1]]))*10)/10;
+  const X=v=>m.l+v/mx*(W-m.l-m.r),Y=v=>H-m.b-v/mx*(H-m.t-m.b);
+  const cols={'Logística base':'var(--mut)','Logística porteria lliure':'var(--pitch)','StatsBomb':'var(--blue)'};
+  let h=`<line x1="${X(0)}" y1="${Y(0)}" x2="${X(mx)}" y2="${Y(mx)}" stroke="var(--line)" stroke-width="2" stroke-dasharray="4 4"/>`;
+  for(let t=0;t<=mx+1e-9;t+=.1){h+=`<text x="${X(t)}" y="${H-m.b+18}" text-anchor="middle" font-size="12" fill="var(--mut)">${f(t,1)}</text><text x="${m.l-8}" y="${Y(t)+4}" text-anchor="end" font-size="12" fill="var(--mut)">${f(t,1)}</text><line x1="${m.l}" x2="${W-m.r}" y1="${Y(t)}" y2="${Y(t)}" stroke="var(--line)" stroke-width=".6"/>`}
+  h+=`<text x="${(W+m.l)/2}" y="${H-4}" text-anchor="middle" font-size="12" fill="var(--mut)">xG predit</text>`;
+  for(const [k,pts] of Object.entries(D.calibration)){h+=`<polyline fill="none" stroke="${cols[k]}" stroke-width="2.5" points="${pts.map(p=>X(p[0])+','+Y(p[1])).join(' ')}"/>`+pts.map(p=>`<circle cx="${X(p[0])}" cy="${Y(p[1])}" r="3.5" fill="${cols[k]}"/>`).join('')}
+  el.innerHTML=h}
+const ro=new ResizeObserver(drawCal);ro.observe($('#calsvg'));
+
+/* ---------- navegació ---------- */
+function route(){const v=(location.hash.slice(1)||'calculadora');const ok=['calculadora','jugadors','models'].includes(v)?v:'calculadora';
+  document.querySelectorAll('.view').forEach(s=>s.hidden=s.dataset.v!==ok);
+  document.querySelectorAll('nav a').forEach(a=>{if(a.id==='n-'+ok)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
+  if(ok==='models')requestAnimationFrame(drawCal)}
+addEventListener('hashchange',()=>{if(D){route();scrollTo(0,0)}});
+
+/* ---------- càrrega ---------- */
+async function load(){
+  const r=await fetch('data.json'),rd=r.body.getReader(),ch=[];let n=0;
+  for(;;){const {done,value}=await rd.read();if(done)break;ch.push(value);n+=value.length;$('#ldp').textContent=Math.round(n/1024)+' kB'}
+  D=JSON.parse(new TextDecoder().decode(await new Blob(ch).arrayBuffer()));D.players.forEach(p=>p.n=p.n.replace(/''/g,'’'));
+  for(const c of Object.keys(CAT)){const avail=new Set(D.models.base.cols.filter(x=>x.startsWith(c+'_')).map(x=>x.slice(c.length+1)));
+    $('#'+c).innerHTML=Object.entries(CAT[c]).filter(([k])=>avail.has(k)).map(([k,l])=>`<option value="${esc(k)}">${esc(l)}</option>`).join('');
+    $('#'+c).onchange=e=>{S[c]=e.target.value;renderCalc()}}
+  for(const c of ['first_time','one_on_one','under_pressure'])$('#'+c).onchange=e=>{S[c]=e.target.checked;renderCalc()};
+  $('#loading').remove();
+  renderCalc();cur=D.players[0];renderList();renderPlayer();renderModels();route();
+  window.__xg={feats,predict,D};
+}
+load().catch(e=>{$('#loading').textContent='No s’han pogut carregar les dades ('+e.message+').'});
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,7 @@
+escenari,esperat,model,xuts_que_compleixen,xg_mitja,xg_mitja_base
+"porter apartat de lateral, sense defenses",xG > base,porter_defenses,0.007333333333333333,0.03125830048729421,0.11256110385737991
+"porter apartat de lateral, sense defenses",xG > base,porteria_lliure,1.0,0.386268575843401,0.11256110385737991
+"porter lluny, darrere del xutador, sense defenses",xG > base,porter_defenses,1.0,0.4688897521296711,0.11256110385737991
+"porter lluny, darrere del xutador, sense defenses",xG > base,porteria_lliure,0.9993333333333333,0.38623004703006975,0.11256110385737991
+porter sota pals i 3 defenses a la línia de xut,xG < base,porter_defenses,0.9993333333333333,0.03835127362909761,0.11256110385737991
+porter sota pals i 3 defenses a la línia de xut,xG < base,porteria_lliure,0.9993333333333333,0.038404652733837946,0.11256110385737991
